@@ -1,0 +1,2382 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Fisheye Converter Pro | 円周魚眼 射影変換</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  :root {
+    --primary: #0066cc;
+    --primary-hover: #004f9e;
+    --bg: #f3f6f9;
+    --card-bg: #ffffff;
+    --border: #d9e1e8;
+    --text: #222b35;
+    --muted: #5f6c7b;
+    --radius: 10px;
+  }
+
+  body {
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    line-height: 1.6;
+    margin: 0;
+    padding: 20px;
+    background-color: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  header {
+    text-align: center;
+    margin-bottom: 20px;
+  }
+
+  header h1 {
+    color: var(--primary);
+    margin: 0 0 4px;
+    font-size: 1.9rem;
+  }
+
+  header p {
+    margin: 0;
+    color: var(--muted);
+    font-size: 0.95rem;
+  }
+
+  .card {
+    margin: 16px auto;
+    background-color: var(--card-bg);
+    padding: 24px;
+    border-radius: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.06);
+    max-width: 1360px;
+    width: 100%;
+  }
+
+  .workspace {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 370px;
+    gap: 24px;
+    align-items: start;
+  }
+
+  /* ドロップゾーン・ツールバー */
+  .dropzone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    background-color: #f9fbfd;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: border-color 0.2s, background-color 0.2s;
+    margin-bottom: 16px;
+  }
+
+  .dropzone.is-dragover {
+    border-color: var(--primary);
+    background-color: #eaf3ff;
+  }
+
+  .dropzone-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .file-info {
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+
+  .view-toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+
+  .segmented {
+    display: inline-flex;
+    background: #eef2f6;
+    border-radius: 8px;
+    padding: 3px;
+    gap: 3px;
+  }
+
+  .segmented button {
+    background: transparent;
+    color: var(--muted);
+    border: none;
+    padding: 6px 12px;
+    border-radius: 6px;
+    font-size: 0.85rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .segmented button.is-active {
+    background: #fff;
+    color: var(--primary);
+    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.1);
+  }
+
+  .hint-text {
+    font-size: 0.8rem;
+    color: var(--muted);
+  }
+
+  /* プレビューエリア */
+  .preview-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 16px;
+  }
+
+  .preview-grid.is-hidden,
+  .compare-wrapper.is-hidden {
+    display: none;
+  }
+
+  .canvas-figure {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .canvas-frame {
+    position: relative;
+    width: 100%;
+    max-width: 520px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 2px 6px rgba(0, 0, 0, 0.06);
+    background-color: #fafafa;
+    background-image:
+      linear-gradient(45deg, #eaeaea 25%, transparent 25%, transparent 75%, #eaeaea 75%),
+      linear-gradient(45deg, #eaeaea 25%, transparent 25%, transparent 75%, #eaeaea 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+  }
+
+  .canvas-frame canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  #inputPreviewCanvas.is-draggable {
+    cursor: grab;
+    touch-action: none;
+  }
+
+  #inputPreviewCanvas.is-dragging {
+    cursor: grabbing;
+  }
+
+  .canvas-figure figcaption {
+    font-weight: 600;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+
+  /* 比較スライダー */
+  .compare-wrapper {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .compare-frame {
+    position: relative;
+    width: 100%;
+    max-width: 640px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+    cursor: ew-resize;
+    touch-action: none;
+    user-select: none;
+    background-color: #fafafa;
+    background-image:
+      linear-gradient(45deg, #eaeaea 25%, transparent 25%, transparent 75%, #eaeaea 75%),
+      linear-gradient(45deg, #eaeaea 25%, transparent 25%, transparent 75%, #eaeaea 75%);
+    background-size: 16px 16px;
+    background-position: 0 0, 8px 8px;
+  }
+
+  .compare-frame canvas {
+    display: block;
+    width: 100%;
+    height: auto;
+  }
+
+  .compare-badge {
+    position: absolute;
+    top: 10px;
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 0.75rem;
+    font-weight: 600;
+    background: rgba(0, 0, 0, 0.58);
+    color: #fff;
+    pointer-events: none;
+  }
+
+  .compare-badge.left { left: 10px; }
+  .compare-badge.right { right: 10px; }
+
+  /* コントロールパネル */
+  .controls-panel {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+
+  .panel-section {
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px;
+    background: #fcfdff;
+  }
+
+  .panel-section.is-disabled {
+    opacity: 0.5;
+    pointer-events: none;
+  }
+
+  .section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    gap: 8px;
+  }
+
+  .section-title {
+    margin: 0;
+    font-size: 0.92rem;
+    font-weight: 700;
+    color: var(--primary);
+  }
+
+  .form-row {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin-bottom: 10px;
+  }
+
+  .form-row:last-child {
+    margin-bottom: 0;
+  }
+
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 10px;
+  }
+
+  .form-grid-2:last-child {
+    margin-bottom: 0;
+  }
+
+  .label-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 0.84rem;
+    font-weight: 600;
+    color: #44505d;
+  }
+
+  .value-pill {
+    font-variant-numeric: tabular-nums;
+    font-weight: 600;
+    color: var(--primary);
+    font-size: 0.82rem;
+  }
+
+  select,
+  input[type="number"],
+  button {
+    font-family: inherit;
+    font-size: 0.9rem;
+    border-radius: 6px;
+  }
+
+  select,
+  input[type="number"] {
+    padding: 7px 10px;
+    border: 1px solid #c7d2dc;
+    background: #fff;
+    color: var(--text);
+    width: 100%;
+  }
+
+  select:focus,
+  input:focus,
+  button:focus-visible {
+    outline: none;
+    border-color: var(--primary);
+    box-shadow: 0 0 0 3px rgba(0, 102, 204, 0.2);
+  }
+
+  input[type="range"] {
+    width: 100%;
+    accent-color: var(--primary);
+    cursor: pointer;
+    margin: 2px 0;
+  }
+
+  input[type="color"] {
+    width: 36px;
+    height: 32px;
+    padding: 2px;
+    border: 1px solid #c7d2dc;
+    border-radius: 6px;
+    background: #fff;
+    cursor: pointer;
+  }
+
+  .checkbox-row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.85rem;
+    font-weight: 500;
+    color: var(--text);
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .btn {
+    padding: 8px 14px;
+    border: none;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background-color 0.15s, border-color 0.15s;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+  }
+
+  .btn-primary {
+    background-color: var(--primary);
+    color: #fff;
+  }
+
+  .btn-primary:hover:not(:disabled) {
+    background-color: var(--primary-hover);
+  }
+
+  .btn-secondary {
+    background-color: #eef3f8;
+    color: #2c3e50;
+    border: 1px solid #cfd9e3;
+  }
+
+  .btn-secondary:hover:not(:disabled) {
+    background-color: #e1eaf3;
+  }
+
+  .btn-sm {
+    padding: 4px 10px;
+    font-size: 0.78rem;
+  }
+
+  .btn:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  .bg-color-group {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .bg-color-group select {
+    flex: 1;
+  }
+
+  .save-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-top: 10px;
+  }
+
+  .progress-box {
+    display: none;
+    flex-direction: column;
+    gap: 4px;
+    margin-top: 8px;
+  }
+
+  .progress-box.is-visible {
+    display: flex;
+  }
+
+  .progress-bar-bg {
+    width: 100%;
+    height: 8px;
+    background: #e4ebf2;
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-bar-fill {
+    height: 100%;
+    width: 0%;
+    background: var(--primary);
+    transition: width 0.15s;
+  }
+
+  .progress-label {
+    font-size: 0.8rem;
+    color: var(--muted);
+    text-align: center;
+  }
+
+  .status-banner {
+    display: none;
+    padding: 8px 12px;
+    border-radius: 6px;
+    font-size: 0.84rem;
+    margin-bottom: 12px;
+    background: #fff3cd;
+    color: #664d03;
+    border: 1px solid #ffe69c;
+  }
+
+  .status-banner.is-visible {
+    display: block;
+  }
+
+  .projection-diagram {
+    text-align: center;
+    width: 100%;
+    margin: 18px 0;
+  }
+
+  .projection-diagram img {
+    max-width: 600px;
+    width: 90%;
+    height: auto;
+  }
+
+  .projection-diagram .caption {
+    font-size: 0.9em;
+    color: var(--muted);
+  }
+
+  .footer {
+    text-align: center;
+    font-size: 0.9rem;
+    color: var(--muted);
+  }
+
+  .footer a {
+    color: var(--primary);
+  }
+
+  @media (max-width: 1024px) {
+    .workspace {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  @media (max-width: 768px) {
+    body {
+      padding: 12px;
+    }
+
+    .card {
+      padding: 16px;
+    }
+
+    .preview-grid {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>
+</head>
+<body>
+  <header>
+    <h1>Fisheye Converter</h1>
+    <p>円周魚眼・全天球 射影変換ツール</p>
+  </header>
+
+  <main>
+    <div class="card">
+      <div id="statusBanner" class="status-banner"></div>
+
+      <div class="workspace">
+        <!-- 左カラム：読み込み＆プレビュー -->
+        <div>
+          <div id="dropzone" class="dropzone">
+            <div class="dropzone-actions">
+              <label class="btn btn-primary" for="imageUpload">画像を選択（複数可）</label>
+              <input type="file" id="imageUpload" accept="image/*" multiple hidden>
+              <button type="button" id="patternGridBtn" class="btn btn-secondary">テスト画像：平行格子</button>
+              <button type="button" id="patternDomeBtn" class="btn btn-secondary">テスト画像：経緯線</button>
+            </div>
+            <div id="fileInfo" class="file-info">ドラッグ＆ドロップ / Ctrl+V で貼り付け可</div>
+          </div>
+
+          <div class="view-toolbar">
+            <div class="segmented" role="tablist" aria-label="表示モード">
+              <button type="button" id="modeSideBySide" class="is-active" role="tab" aria-selected="true">並べて表示</button>
+              <button type="button" id="modeCompare" role="tab" aria-selected="false">比較スライダー</button>
+            </div>
+            <div id="previewHint" class="hint-text">入力画像上をドラッグで中心移動・ホイールで半径調整</div>
+          </div>
+
+          <div id="sideBySideView" class="preview-grid">
+            <figure class="canvas-figure">
+              <div class="canvas-frame">
+                <canvas id="inputPreviewCanvas" width="600" height="600"></canvas>
+              </div>
+              <figcaption>入力画像（ガイド表示）</figcaption>
+            </figure>
+
+            <figure class="canvas-figure">
+              <div class="canvas-frame">
+                <canvas id="outputPreviewCanvas" width="600" height="600"></canvas>
+              </div>
+              <figcaption>出力画像（リアルタイム）</figcaption>
+            </figure>
+          </div>
+
+          <div id="compareView" class="compare-wrapper is-hidden">
+            <div id="compareFrame" class="compare-frame">
+              <canvas id="compareCanvas" width="720" height="720"></canvas>
+              <span class="compare-badge left">Before（入力）</span>
+              <span class="compare-badge right">After（出力）</span>
+            </div>
+            <div class="hint-text">左右にドラッグして変換前後を比較</div>
+          </div>
+        </div>
+
+        <!-- 右カラム：コントロールパネル -->
+        <aside class="controls-panel">
+          <!-- 1. 射影方式とFOV -->
+          <section class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">1. 射影方式・視野角 (FOV)</h2>
+              <button type="button" id="swapProjBtn" class="btn btn-secondary btn-sm" title="入力と出力を入れ替え">入出力入替</button>
+            </div>
+
+            <div class="form-row">
+              <div class="label-row">
+                <label for="inputProjection">入力方式</label>
+              </div>
+              <select id="inputProjection">
+                <option value="orthographic">正射影（Orthographic）</option>
+                <option value="equidistant">等距離射影（Equidistant）</option>
+                <option value="equisolidangle" selected>等立体角射影（Equisolid angle）</option>
+                <option value="stereographic">立体射影（Stereographic）</option>
+                <option value="equirectangular">正距円筒図法（360°パノラマ）</option>
+              </select>
+            </div>
+
+            <div class="form-row" id="inputFovRow">
+              <div class="label-row">
+                <label for="inputFov">入力 FOV</label>
+                <span id="inputFovVal" class="value-pill">180°</span>
+              </div>
+              <input type="range" id="inputFov" min="60" max="240" step="1" value="180">
+            </div>
+
+            <div class="form-row">
+              <div class="label-row">
+                <label for="outputProjection">出力方式</label>
+              </div>
+              <select id="outputProjection">
+                <option value="orthographic">正射影（Orthographic）</option>
+                <option value="equidistant" selected>等距離射影（Equidistant）</option>
+                <option value="equisolidangle">等立体角射影（Equisolid angle）</option>
+                <option value="stereographic">立体射影（Stereographic）</option>
+                <option value="equirectangular">正距円筒図法（360°パノラマ）</option>
+                <option value="rectilinear">中心射影（通常広角切り出し）</option>
+              </select>
+            </div>
+
+            <div class="form-row" id="outputFovRow">
+              <div class="label-row">
+                <label for="outputFov">出力 FOV</label>
+                <span id="outputFovVal" class="value-pill">180°</span>
+              </div>
+              <input type="range" id="outputFov" min="30" max="240" step="1" value="180">
+            </div>
+          </section>
+
+          <!-- 2. イメージサークル調整 -->
+          <section class="panel-section" id="circleSection">
+            <div class="section-header">
+              <h2 class="section-title">2. イメージサークル調整</h2>
+              <div style="display:flex; gap:4px;">
+                <button type="button" id="autoDetectCircleBtn" class="btn btn-secondary btn-sm">自動検出</button>
+                <button type="button" id="resetCircleBtn" class="btn btn-secondary btn-sm">リセット</button>
+              </div>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-row">
+                <div class="label-row">
+                  <label for="centerX">中心 X</label>
+                  <span id="centerXVal" class="value-pill">0.0%</span>
+                </div>
+                <input type="range" id="centerX" min="-35" max="35" step="0.2" value="0">
+              </div>
+
+              <div class="form-row">
+                <div class="label-row">
+                  <label for="centerY">中心 Y</label>
+                  <span id="centerYVal" class="value-pill">0.0%</span>
+                </div>
+                <input type="range" id="centerY" min="-35" max="35" step="0.2" value="0">
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="label-row">
+                <label for="radiusScale">半径スケール</label>
+                <span id="radiusScaleVal" class="value-pill">100.0%</span>
+              </div>
+              <input type="range" id="radiusScale" min="40" max="150" step="0.5" value="100">
+            </div>
+
+            <label class="checkbox-row">
+              <input type="checkbox" id="showCircleGuide" checked>
+              入力プレビューに円ガイドを表示
+            </label>
+          </section>
+
+          <!-- 3. 3D球面回転（傾き・視点補正） -->
+          <section class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">3. 傾き・視点回転（3D球面）</h2>
+              <button type="button" id="resetRotationBtn" class="btn btn-secondary btn-sm">リセット</button>
+            </div>
+
+            <div class="form-row">
+              <div class="label-row">
+                <label for="rotRoll">ロール（面内回転）</label>
+                <span id="rotRollVal" class="value-pill">0°</span>
+              </div>
+              <input type="range" id="rotRoll" min="-180" max="180" step="0.5" value="0">
+            </div>
+
+            <div class="form-row">
+              <div class="label-row">
+                <label for="rotPitch">ピッチ（上下チルト）</label>
+                <span id="rotPitchVal" class="value-pill">0°</span>
+              </div>
+              <input type="range" id="rotPitch" min="-90" max="90" step="0.5" value="0">
+            </div>
+
+            <div class="form-row">
+              <div class="label-row">
+                <label for="rotYaw">ヨー（左右パン）</label>
+                <span id="rotYawVal" class="value-pill">0°</span>
+              </div>
+              <input type="range" id="rotYaw" min="-180" max="180" step="0.5" value="0">
+            </div>
+          </section>
+
+          <!-- 4. 画質・グリッド・保存 -->
+          <section class="panel-section">
+            <div class="section-header">
+              <h2 class="section-title">4. 画質・表示・保存</h2>
+            </div>
+
+            <div class="form-grid-2">
+              <div class="form-row">
+                <div class="label-row"><label for="interpolation">補間アルゴリズム</label></div>
+                <select id="interpolation">
+                  <option value="bicubic" selected>バイキュービック</option>
+                  <option value="bilinear">バイリニア</option>
+                </select>
+              </div>
+
+              <div class="form-row">
+                <div class="label-row"><label for="outputSize">出力解像度</label></div>
+                <select id="outputSize">
+                  <option value="original" selected>元画像サイズ</option>
+                  <option value="1024">1K (1024px)</option>
+                  <option value="2048">2K (2048px)</option>
+                  <option value="4096">4K (4096px)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="form-row">
+              <div class="label-row"><label for="bgMode">円外 / 範囲外の背景</label></div>
+              <div class="bg-color-group">
+                <select id="bgMode">
+                  <option value="transparent" selected>透明（JPEG時は黒）</option>
+                  <option value="black">黒 (#000000)</option>
+                  <option value="white">白 (#FFFFFF)</option>
+                  <option value="custom">カスタム色</option>
+                </select>
+                <input type="color" id="bgCustomColor" value="#000000" hidden aria-label="背景カスタム色">
+              </div>
+            </div>
+
+            <div class="form-row" id="featherRow">
+              <div class="label-row">
+                <label for="edgeFeather">円周エッジぼかし（フェザー）</label>
+                <span id="edgeFeatherVal" class="value-pill">0.0%</span>
+              </div>
+              <input type="range" id="edgeFeather" min="0" max="15" step="0.5" value="0">
+            </div>
+
+            <div class="form-grid-2" style="margin-top:8px;">
+              <label class="checkbox-row">
+                <input type="checkbox" id="showGrid">
+                高度角・方位角グリッド
+              </label>
+              <label class="checkbox-row">
+                <input type="checkbox" id="bakeGrid" disabled>
+                保存画像に焼き込む
+              </label>
+            </div>
+
+            <div class="form-grid-2" style="margin-top:10px;">
+              <div class="form-row">
+                <div class="label-row"><label for="saveFormat">保存形式</label></div>
+                <select id="saveFormat">
+                  <option value="png" selected>PNG</option>
+                  <option value="jpeg">JPEG</option>
+                  <option value="webp">WebP</option>
+                </select>
+              </div>
+
+              <div class="form-row" id="qualityRow" style="display:none;">
+                <div class="label-row">
+                  <label for="saveQuality">画質</label>
+                  <span id="saveQualityVal" class="value-pill">92%</span>
+                </div>
+                <input type="range" id="saveQuality" min="50" max="100" step="1" value="92">
+              </div>
+            </div>
+
+            <div class="save-actions">
+              <button type="button" id="saveButton" class="btn btn-primary" disabled>変換画像を保存</button>
+              <button type="button" id="batchSaveButton" class="btn btn-secondary" style="display:none;">選択中の全画像を ZIP で一括保存</button>
+            </div>
+
+            <div id="progressBox" class="progress-box">
+              <div class="progress-bar-bg">
+                <div id="progressBarFill" class="progress-bar-fill"></div>
+              </div>
+              <div id="progressLabel" class="progress-label"></div>
+            </div>
+          </section>
+        </aside>
+      </div>
+    </div>
+
+    <section class="card">
+      <h2>使い方</h2>
+      <ul>
+        <li><b>画像の選択</b>：円周魚眼または360°パノラマ画像を選択します（ドラッグ＆ドロップ、クリップボード貼り付け、複数ファイルの一括読み込みにも対応）。手元に画像がない場合は「テスト画像」ボタンですぐに射影の違いを体験できます。</li>
+        <li><b>イメージサークルと傾きの調整</b>：光軸ズレや余白がある円周魚眼画像では、入力プレビュー上をドラッグ（中心移動）・マウスホイール（半径調整）または「自動検出」で円周を合わせられます。傾き・視点回転スライダーで天頂のズレ補正や任意の方向への切り出しも可能です。</li>
+        <li><b>射影方式の選択</b>：入力と出力の射影方式・視野角（FOV）を選択します。変更は WebGL によりリアルタイムで出力プレビューに反映されます。
+          <ul>
+            <li><b>正射影（Orthographic）</b>：中央が大きく拡大された画像です。極端な像の歪みはありますが、被写体の明るさが保たれます（最大視野180°）。</li>
+            <li><b>等距離射影（Equidistant）</b>：プラネタリウムのドームマスター形式で採用されている方式で、視野角（球面上の距離）が一定に保たれます。</li>
+            <li><b>等立体角射影（Equisolid angle）</b>：市販されている多くの魚眼レンズに採用されている方式で、面積が一定に保たれます。雲量測定などで利用されます。</li>
+            <li><b>立体射影（Stereographic）</b>：周辺部が拡大された画像になりますが、微小領域の縦横比（角度）が保たれます。</li>
+            <li><b>正距円筒図法（Equirectangular）</b>：360°全天球カメラ等で用いられる 2:1 パノラマ形式です。円周魚眼との相互変換に対応します。</li>
+            <li><b>中心射影（Rectilinear）</b>：通常の広角レンズのように直線を直線として切り出す出力形式です。傾きスライダーと組み合わせて任意の方向を展開できます。</li>
+          </ul>
+          <div class="projection-diagram">
+            <img src="./projection.png" alt="投影面に平行な格子を各射影方式で投影した比較像" onerror="this.parentElement.style.display='none'">
+            <div class="caption">投影面に平行な格子を投影した像</div>
+          </div>
+        </li>
+        <li><b>保存と一括処理</b>：補間方式（バイキュービック／バイリニア）、出力解像度、保存形式（PNG / JPEG / WebP）を選んで保存できます。複数ファイルを読み込んだ場合は、同じ設定ですべてを一括変換して ZIP 形式でダウンロードできます。</li>
+      </ul>
+    </section>
+  </main>
+
+  <footer class="card footer">
+    Fisheye Converter v2 | Original (c) <a href="https://researchmap.jp/estherian" target="_blank" rel="noopener noreferrer">Tasuku Yoshioka</a> (<a href="https://www.tsm.toyama.toyama.jp/" target="_blank" rel="noopener noreferrer">Toyama Science Museum</a>), 2025-2026 | Released under the <a href="https://opensource.org/license/mit" target="_blank" rel="noopener noreferrer">MIT license</a>.
+  </footer>
+
+  <script>
+    (() => {
+      // =========================================================
+      // 射影方式IDマッピング
+      // =========================================================
+      const PROJECTION_ID = {
+        orthographic: 0,
+        equidistant: 1,
+        equisolidangle: 2,
+        stereographic: 3,
+        equirectangular: 4,
+        rectilinear: 5
+      };
+
+      const HALF_PI = Math.PI / 2;
+
+      // =========================================================
+      // DOM要素取得
+      // =========================================================
+      const els = {
+        statusBanner: document.getElementById('statusBanner'),
+        dropzone: document.getElementById('dropzone'),
+        imageUpload: document.getElementById('imageUpload'),
+        patternGridBtn: document.getElementById('patternGridBtn'),
+        patternDomeBtn: document.getElementById('patternDomeBtn'),
+        fileInfo: document.getElementById('fileInfo'),
+        modeSideBySide: document.getElementById('modeSideBySide'),
+        modeCompare: document.getElementById('modeCompare'),
+        previewHint: document.getElementById('previewHint'),
+        sideBySideView: document.getElementById('sideBySideView'),
+        compareView: document.getElementById('compareView'),
+        compareFrame: document.getElementById('compareFrame'),
+        inputPreviewCanvas: document.getElementById('inputPreviewCanvas'),
+        outputPreviewCanvas: document.getElementById('outputPreviewCanvas'),
+        compareCanvas: document.getElementById('compareCanvas'),
+
+        swapProjBtn: document.getElementById('swapProjBtn'),
+        inputProjection: document.getElementById('inputProjection'),
+        outputProjection: document.getElementById('outputProjection'),
+        inputFovRow: document.getElementById('inputFovRow'),
+        outputFovRow: document.getElementById('outputFovRow'),
+        inputFov: document.getElementById('inputFov'),
+        outputFov: document.getElementById('outputFov'),
+        inputFovVal: document.getElementById('inputFovVal'),
+        outputFovVal: document.getElementById('outputFovVal'),
+
+        circleSection: document.getElementById('circleSection'),
+        autoDetectCircleBtn: document.getElementById('autoDetectCircleBtn'),
+        resetCircleBtn: document.getElementById('resetCircleBtn'),
+        centerX: document.getElementById('centerX'),
+        centerY: document.getElementById('centerY'),
+        radiusScale: document.getElementById('radiusScale'),
+        centerXVal: document.getElementById('centerXVal'),
+        centerYVal: document.getElementById('centerYVal'),
+        radiusScaleVal: document.getElementById('radiusScaleVal'),
+        showCircleGuide: document.getElementById('showCircleGuide'),
+
+        resetRotationBtn: document.getElementById('resetRotationBtn'),
+        rotRoll: document.getElementById('rotRoll'),
+        rotPitch: document.getElementById('rotPitch'),
+        rotYaw: document.getElementById('rotYaw'),
+        rotRollVal: document.getElementById('rotRollVal'),
+        rotPitchVal: document.getElementById('rotPitchVal'),
+        rotYawVal: document.getElementById('rotYawVal'),
+
+        interpolation: document.getElementById('interpolation'),
+        outputSize: document.getElementById('outputSize'),
+        bgMode: document.getElementById('bgMode'),
+        bgCustomColor: document.getElementById('bgCustomColor'),
+        featherRow: document.getElementById('featherRow'),
+        edgeFeather: document.getElementById('edgeFeather'),
+        edgeFeatherVal: document.getElementById('edgeFeatherVal'),
+        showGrid: document.getElementById('showGrid'),
+        bakeGrid: document.getElementById('bakeGrid'),
+        saveFormat: document.getElementById('saveFormat'),
+        qualityRow: document.getElementById('qualityRow'),
+        saveQuality: document.getElementById('saveQuality'),
+        saveQualityVal: document.getElementById('saveQualityVal'),
+        saveButton: document.getElementById('saveButton'),
+        batchSaveButton: document.getElementById('batchSaveButton'),
+        progressBox: document.getElementById('progressBox'),
+        progressBarFill: document.getElementById('progressBarFill'),
+        progressLabel: document.getElementById('progressLabel')
+      };
+
+      const inputPreviewCtx = els.inputPreviewCanvas.getContext('2d');
+      const outputPreviewCtx = els.outputPreviewCanvas.getContext('2d');
+      const compareCtx = els.compareCanvas.getContext('2d');
+      [inputPreviewCtx, outputPreviewCtx, compareCtx].forEach((ctx) => {
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
+      });
+
+      // =========================================================
+      // アプリ状態
+      // =========================================================
+      const state = {
+        image: null,          // HTMLImageElement | HTMLCanvasElement
+        imageWidth: 0,
+        imageHeight: 0,
+        fileName: 'image',
+        batchFiles: [],       // File[]
+        viewMode: 'side',     // 'side' | 'compare'
+        compareSplit: 0.5,    // 0..1
+        isDraggingCircle: false,
+        dragStartClientX: 0,
+        dragStartClientY: 0,
+        dragStartCenterX: 0,
+        dragStartCenterY: 0,
+        isDraggingCompare: false,
+        rafScheduled: false
+      };
+
+      function showBanner(message) {
+        if (!message) {
+          els.statusBanner.textContent = '';
+          els.statusBanner.classList.remove('is-visible');
+          return;
+        }
+        els.statusBanner.textContent = message;
+        els.statusBanner.classList.add('is-visible');
+      }
+
+      // =========================================================
+      // WebGL レンダラー初期化
+      // =========================================================
+      const glCanvas = document.createElement('canvas');
+      const gl = glCanvas.getContext('webgl', {
+        alpha: true,
+        premultipliedAlpha: false,
+        preserveDrawingBuffer: true,
+        antialias: false
+      });
+
+      if (!gl) {
+        showBanner('お使いのブラウザでは WebGL が利用できません。WebGL 対応ブラウザでお試しください。');
+        return;
+      }
+
+      const MAX_GL_SIZE = Math.min(
+        gl.getParameter(gl.MAX_TEXTURE_SIZE),
+        gl.getParameter(gl.MAX_RENDERBUFFER_SIZE)
+      );
+
+      const VERTEX_SHADER_SRC = `
+        attribute vec2 a_pos;
+        varying vec2 v_uv;
+        void main() {
+          v_uv = a_pos * 0.5 + 0.5;
+          gl_Position = vec4(a_pos, 0.0, 1.0);
+        }
+      `;
+
+      const FRAGMENT_SHADER_SRC = `
+        precision highp float;
+
+        varying vec2 v_uv;
+
+        uniform sampler2D u_image;
+        uniform vec2 u_texSize;
+        uniform int u_inputProj;
+        uniform int u_outputProj;
+        uniform float u_inputHalfFov;
+        uniform float u_outputHalfFov;
+        uniform vec2 u_circleCenterOffset; // 短辺比
+        uniform float u_radiusScale;
+        uniform mat3 u_rotMat;
+        uniform int u_interp;              // 0: bilinear, 1: bicubic
+        uniform vec4 u_bgColor;            // alpha == 0.0 なら透明
+        uniform float u_edgeFeather;       // 0.0 .. 0.15
+        uniform int u_showGrid;            // 0 or 1
+
+        const float PI = 3.14159265358979323846;
+        const float HALF_PI = 1.57079632679489661923;
+
+        vec4 cubicWeights(float t) {
+          float t2 = t * t;
+          float t3 = t2 * t;
+          return vec4(
+            -0.5 * t3 + t2 - 0.5 * t,
+             1.5 * t3 - 2.5 * t2 + 1.0,
+            -1.5 * t3 + 2.0 * t2 + 0.5 * t,
+             0.5 * t3 - 0.5 * t2
+          );
+        }
+
+        vec4 sampleTex(vec2 uv, bool wrapX) {
+          if (wrapX) {
+            uv.x = fract(uv.x);
+          } else {
+            uv.x = clamp(uv.x, 0.0, 1.0);
+          }
+          uv.y = clamp(uv.y, 0.0, 1.0);
+          return texture2D(u_image, uv);
+        }
+
+        vec4 sampleImage(vec2 uv, bool wrapX) {
+          if (u_interp == 0) {
+            // バイリニア補間（0.5px中心基準で手動サンプリングし、NPOTラップにも対応）
+            vec2 pixel = uv * u_texSize - 0.5;
+            vec2 p0 = floor(pixel);
+            vec2 f = pixel - p0;
+
+            vec2 uv00 = (p0 + vec2(0.5, 0.5)) / u_texSize;
+            vec2 uv10 = (p0 + vec2(1.5, 0.5)) / u_texSize;
+            vec2 uv01 = (p0 + vec2(0.5, 1.5)) / u_texSize;
+            vec2 uv11 = (p0 + vec2(1.5, 1.5)) / u_texSize;
+
+            vec4 c00 = sampleTex(uv00, wrapX);
+            vec4 c10 = sampleTex(uv10, wrapX);
+            vec4 c01 = sampleTex(uv01, wrapX);
+            vec4 c11 = sampleTex(uv11, wrapX);
+
+            return mix(mix(c00, c10, f.x), mix(c01, c11, f.x), f.y);
+          } else {
+            // バイキュービック補間（Catmull-Rom 16タップ）
+            vec2 pixel = uv * u_texSize - 0.5;
+            vec2 base = floor(pixel);
+            vec2 f = pixel - base;
+
+            vec4 wx = cubicWeights(f.x);
+            vec4 wy = cubicWeights(f.y);
+
+            vec4 color = vec4(0.0);
+            for (int j = -1; j <= 2; j++) {
+              float wyj = (j == -1) ? wy.x : ((j == 0) ? wy.y : ((j == 1) ? wy.z : wy.w));
+              vec4 rowColor = vec4(0.0);
+              for (int i = -1; i <= 2; i++) {
+                float wxi = (i == -1) ? wx.x : ((i == 0) ? wx.y : ((i == 1) ? wx.z : wx.w));
+                vec2 sampleUv = (base + vec2(float(i) + 0.5, float(j) + 0.5)) / u_texSize;
+                rowColor += sampleTex(sampleUv, wrapX) * wxi;
+              }
+              color += rowColor * wyj;
+            }
+            return clamp(color, 0.0, 1.0);
+          }
+        }
+
+        // 正規化半径 r (0..1) -> 天頂角 theta (0..halfFov)
+        float radialToZenith(float r, int proj, float halfFov) {
+          if (proj == 0) {
+            float a = min(halfFov, HALF_PI);
+            return asin(clamp(r * sin(a), 0.0, 1.0));
+          } else if (proj == 1) {
+            return r * halfFov;
+          } else if (proj == 2) {
+            return 2.0 * asin(clamp(r * sin(halfFov * 0.5), 0.0, 1.0));
+          } else {
+            return 2.0 * atan(r * tan(halfFov * 0.5));
+          }
+        }
+
+        // 天頂角 theta -> 正規化半径 r (0..1)
+        float zenithToRadial(float theta, int proj, float halfFov) {
+          if (proj == 0) {
+            float a = min(halfFov, HALF_PI);
+            return sin(theta) / max(sin(a), 1e-6);
+          } else if (proj == 1) {
+            return theta / max(halfFov, 1e-6);
+          } else if (proj == 2) {
+            return sin(theta * 0.5) / max(sin(halfFov * 0.5), 1e-6);
+          } else {
+            return tan(theta * 0.5) / max(tan(halfFov * 0.5), 1e-6);
+          }
+        }
+
+        // 高度角・方位角グリッドの合成
+        vec4 applyGrid(vec4 col, vec3 dir, float mask) {
+          if (u_showGrid == 0 || mask <= 0.01) return col;
+
+          float thetaDeg = degrees(acos(clamp(dir.z, -1.0, 1.0)));
+          float phiDeg = degrees(atan(dir.y, dir.x));
+
+          // 天頂角 15°刻み
+          float dTheta = abs(mod(thetaDeg + 7.5, 15.0) - 7.5);
+          float isEquator = abs(thetaDeg - 90.0);
+
+          // 方位角 30°刻み（天頂付近の線を一定幅に見せるため sin(theta) を掛ける）
+          float sinT = sqrt(max(0.0, 1.0 - dir.z * dir.z));
+          float dPhi = abs(mod(phiDeg + 15.0, 30.0) - 15.0) * sinT;
+
+          float lineWidth = 0.45;
+          float lineTheta = 1.0 - smoothstep(lineWidth * 0.5, lineWidth, dTheta);
+          float linePhi = 1.0 - smoothstep(lineWidth * 0.5, lineWidth, dPhi);
+          float lineEq = 1.0 - smoothstep(lineWidth * 0.7, lineWidth * 1.4, isEquator);
+
+          float g = max(lineTheta, linePhi);
+          if (g <= 0.0 && lineEq <= 0.0) return col;
+
+          vec3 gridColor = mix(vec3(0.25, 0.95, 1.0), vec3(1.0, 0.85, 0.2), lineEq);
+          float alpha = max(g * 0.65, lineEq * 0.85) * mask;
+          vec3 blended = mix(col.rgb, gridColor, alpha);
+          return vec4(blended, max(col.a, alpha));
+        }
+
+        void main() {
+          // WebGL の v_uv は左下原点 (0,0)〜(1,1) -> 正規化座標 u, v ∈ [-1, 1]（上が+v）
+          vec2 pos = v_uv * 2.0 - 1.0;
+
+          vec3 dirOut;
+          float circleMask = 1.0;
+
+          if (u_outputProj == 4) {
+            // エクイレクタングラー出力
+            float theta = (1.0 - pos.y) * HALF_PI; // pos.y=+1 -> 0 (天頂), -1 -> PI (天底)
+            float phi = pos.x * PI;
+            float s = sin(theta);
+            dirOut = vec3(s * sin(phi), -s * cos(phi), cos(theta));
+          } else if (u_outputProj == 5) {
+            // 中心射影（Rectilinear）出力
+            float t = tan(min(u_outputHalfFov, 1.35)); // 最大約155°
+            dirOut = normalize(vec3(pos.x * t, pos.y * t, 1.0));
+          } else {
+            // 円周魚眼 4 方式
+            float r = length(pos);
+            if (r > 1.0) {
+              gl_FragColor = u_bgColor;
+              return;
+            }
+            if (u_edgeFeather > 0.0001) {
+              circleMask = 1.0 - smoothstep(1.0 - u_edgeFeather, 1.0, r);
+            }
+            float theta = radialToZenith(r, u_outputProj, u_outputHalfFov);
+            float s = sin(theta);
+            vec2 dirXY = (r > 1e-6) ? (pos / r) : vec2(0.0);
+            dirOut = vec3(dirXY * s, cos(theta));
+          }
+
+          // 3D 球面回転を適用して入力方向へ変換
+          vec3 dirIn = normalize(u_rotMat * dirOut);
+
+          vec4 sampled = vec4(0.0);
+          bool valid = true;
+
+          if (u_inputProj == 4) {
+            // エクイレクタングラー入力
+            float thetaIn = acos(clamp(dirIn.z, -1.0, 1.0));
+            float phiIn = atan(dirIn.x, -dirIn.y);
+            float tx = (phiIn / PI) * 0.5 + 0.5;
+            float ty = thetaIn / PI; // 画像上端=0（UNPACK_FLIP_Y=false）
+            sampled = sampleImage(vec2(tx, ty), true);
+          } else {
+            // 円周魚眼 4 方式入力
+            float thetaIn = acos(clamp(dirIn.z, -1.0, 1.0));
+            float maxThetaIn = (u_inputProj == 0) ? min(u_inputHalfFov, HALF_PI) : u_inputHalfFov;
+            if (thetaIn > maxThetaIn) {
+              valid = false;
+            } else {
+              float rIn = zenithToRadial(thetaIn, u_inputProj, maxThetaIn);
+              if (rIn < 0.0 || rIn > 1.0) {
+                valid = false;
+              } else {
+                float rho = length(dirIn.xy);
+                vec2 uvIn = (rho > 1e-6) ? (dirIn.xy / rho) * rIn : vec2(0.0);
+
+                float shortSide = min(u_texSize.x, u_texSize.y);
+                float radiusPx = (shortSide * 0.5) * u_radiusScale;
+                vec2 centerUv = vec2(0.5) + u_circleCenterOffset * (shortSide / u_texSize);
+                vec2 texUv = vec2(
+                  centerUv.x + uvIn.x * (radiusPx / u_texSize.x),
+                  centerUv.y - uvIn.y * (radiusPx / u_texSize.y)
+                );
+
+                if (texUv.x < 0.0 || texUv.x > 1.0 || texUv.y < 0.0 || texUv.y > 1.0) {
+                  valid = false;
+                } else {
+                  sampled = sampleImage(texUv, false);
+                }
+              }
+            }
+          }
+
+          vec4 outColor;
+          if (!valid) {
+            outColor = u_bgColor;
+          } else {
+            float effectiveAlpha = sampled.a * circleMask;
+            if (u_bgColor.a < 0.001) {
+              outColor = vec4(sampled.rgb, effectiveAlpha);
+            } else {
+              outColor = vec4(mix(u_bgColor.rgb, sampled.rgb, effectiveAlpha), 1.0);
+            }
+          }
+
+          outColor = applyGrid(outColor, dirOut, circleMask);
+          gl_FragColor = outColor;
+        }
+      `;
+
+      function compileShader(type, src) {
+        const shader = gl.createShader(type);
+        gl.shaderSource(shader, src);
+        gl.compileShader(shader);
+        if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) {
+          const log = gl.getShaderInfoLog(shader);
+          gl.deleteShader(shader);
+          throw new Error('Shader compile error: ' + log);
+        }
+        return shader;
+      }
+
+      const program = gl.createProgram();
+      gl.attachShader(program, compileShader(gl.VERTEX_SHADER, VERTEX_SHADER_SRC));
+      gl.attachShader(program, compileShader(gl.FRAGMENT_SHADER, FRAGMENT_SHADER_SRC));
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        throw new Error('Program link error: ' + gl.getProgramInfoLog(program));
+      }
+      gl.useProgram(program);
+
+      const quadBuf = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([
+        -1, -1, 1, -1, -1, 1,
+        -1,  1, 1, -1,  1, 1
+      ]), gl.STATIC_DRAW);
+
+      const posLoc = gl.getAttribLocation(program, 'a_pos');
+      gl.enableVertexAttribArray(posLoc);
+      gl.vertexAttribPointer(posLoc, 2, gl.FLOAT, false, 0, 0);
+
+      const uniforms = {
+        image: gl.getUniformLocation(program, 'u_image'),
+        texSize: gl.getUniformLocation(program, 'u_texSize'),
+        inputProj: gl.getUniformLocation(program, 'u_inputProj'),
+        outputProj: gl.getUniformLocation(program, 'u_outputProj'),
+        inputHalfFov: gl.getUniformLocation(program, 'u_inputHalfFov'),
+        outputHalfFov: gl.getUniformLocation(program, 'u_outputHalfFov'),
+        circleCenterOffset: gl.getUniformLocation(program, 'u_circleCenterOffset'),
+        radiusScale: gl.getUniformLocation(program, 'u_radiusScale'),
+        rotMat: gl.getUniformLocation(program, 'u_rotMat'),
+        interp: gl.getUniformLocation(program, 'u_interp'),
+        bgColor: gl.getUniformLocation(program, 'u_bgColor'),
+        edgeFeather: gl.getUniformLocation(program, 'u_edgeFeather'),
+        showGrid: gl.getUniformLocation(program, 'u_showGrid')
+      };
+
+      const sourceTexture = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0);
+      gl.bindTexture(gl.TEXTURE_2D, sourceTexture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+      gl.uniform1i(uniforms.image, 0);
+
+      // =========================================================
+      // パラメータ取得・回転行列生成
+      // =========================================================
+      function hexToRgb01(hex) {
+        const v = hex.replace('#', '');
+        return [
+          parseInt(v.slice(0, 2), 16) / 255,
+          parseInt(v.slice(2, 4), 16) / 255,
+          parseInt(v.slice(4, 6), 16) / 255
+        ];
+      }
+
+      function buildRotationMatrix(rollDeg, pitchDeg, yawDeg) {
+        const r = rollDeg * Math.PI / 180;
+        const p = pitchDeg * Math.PI / 180;
+        const y = yawDeg * Math.PI / 180;
+
+        const cr = Math.cos(r), sr = Math.sin(r);
+        const cp = Math.cos(p), sp = Math.sin(p);
+        const cy = Math.cos(y), sy = Math.sin(y);
+
+        // R = Ry(yaw) * Rx(pitch) * Rz(roll)（GLSL mat3 は列優先）
+        // Rz: [cr -sr 0; sr cr 0; 0 0 1]
+        // Rx: [1 0 0; 0 cp -sp; 0 sp cp]
+        // Ry: [cy 0 sy; 0 1 0; -sy 0 cy]
+        const m00 = cy * cr + sy * sp * sr;
+        const m01 = -cy * sr + sy * sp * cr;
+        const m02 = sy * cp;
+
+        const m10 = cp * sr;
+        const m11 = cp * cr;
+        const m12 = -sp;
+
+        const m20 = -sy * cr + cy * sp * sr;
+        const m21 = sy * sr + cy * sp * cr;
+        const m22 = cy * cp;
+
+        return new Float32Array([
+          m00, m10, m20,
+          m01, m11, m21,
+          m02, m12, m22
+        ]);
+      }
+
+      function getCurrentParams(forExport = false) {
+        const inputProjName = els.inputProjection.value;
+        const outputProjName = els.outputProjection.value;
+        const inputProj = PROJECTION_ID[inputProjName];
+        const outputProj = PROJECTION_ID[outputProjName];
+
+        const inputFovDeg = parseFloat(els.inputFov.value);
+        const outputFovDeg = parseFloat(els.outputFov.value);
+
+        const cx = parseFloat(els.centerX.value) / 100;
+        const cy = parseFloat(els.centerY.value) / 100;
+        const radiusScale = parseFloat(els.radiusScale.value) / 100;
+
+        const roll = parseFloat(els.rotRoll.value);
+        const pitch = parseFloat(els.rotPitch.value);
+        const yaw = parseFloat(els.rotYaw.value);
+
+        const interp = els.interpolation.value === 'bicubic' ? 1 : 0;
+        const edgeFeather = parseFloat(els.edgeFeather.value) / 100;
+
+        const bgMode = els.bgMode.value;
+        let bgColor = [0, 0, 0, 0];
+        if (bgMode === 'black') bgColor = [0, 0, 0, 1];
+        else if (bgMode === 'white') bgColor = [1, 1, 1, 1];
+        else if (bgMode === 'custom') bgColor = [...hexToRgb01(els.bgCustomColor.value), 1];
+
+        if (forExport && els.saveFormat.value === 'jpeg' && bgColor[3] === 0) {
+          bgColor = [0, 0, 0, 1];
+        }
+
+        const showGrid = forExport
+          ? (els.showGrid.checked && els.bakeGrid.checked ? 1 : 0)
+          : (els.showGrid.checked ? 1 : 0);
+
+        return {
+          inputProjName,
+          outputProjName,
+          inputProj,
+          outputProj,
+          inputHalfFov: (inputFovDeg * Math.PI) / 360,
+          outputHalfFov: (outputFovDeg * Math.PI) / 360,
+          cx,
+          cy,
+          radiusScale,
+          rotMat: buildRotationMatrix(roll, pitch, yaw),
+          interp,
+          bgColor,
+          edgeFeather,
+          showGrid
+        };
+      }
+
+      // =========================================================
+      // テクスチャアップロード & WebGL レンダリング
+      // =========================================================
+      function uploadImageToTexture(img) {
+        let uploadSource = img;
+        let w = img.naturalWidth || img.width;
+        let h = img.naturalHeight || img.height;
+
+        if (w > MAX_GL_SIZE || h > MAX_GL_SIZE) {
+          const scale = MAX_GL_SIZE / Math.max(w, h);
+          const resized = document.createElement('canvas');
+          resized.width = Math.floor(w * scale);
+          resized.height = Math.floor(h * scale);
+          const rctx = resized.getContext('2d');
+          rctx.imageSmoothingEnabled = true;
+          rctx.imageSmoothingQuality = 'high';
+          rctx.drawImage(img, 0, 0, resized.width, resized.height);
+          uploadSource = resized;
+          w = resized.width;
+          h = resized.height;
+          showBanner(`元画像が GPU の最大テクスチャサイズ (${MAX_GL_SIZE}px) を超えるため、${w}×${h} に縮小して読み込みました。`);
+        } else {
+          showBanner('');
+        }
+
+        state.image = uploadSource;
+        state.imageWidth = w;
+        state.imageHeight = h;
+
+        gl.bindTexture(gl.TEXTURE_2D, sourceTexture);
+        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, uploadSource);
+      }
+
+      function renderWebGL(targetWidth, targetHeight, forExport = false) {
+        if (!state.image) return;
+
+        const p = getCurrentParams(forExport);
+        const w = Math.min(targetWidth, MAX_GL_SIZE);
+        const h = Math.min(targetHeight, MAX_GL_SIZE);
+
+        if (glCanvas.width !== w || glCanvas.height !== h) {
+          glCanvas.width = w;
+          glCanvas.height = h;
+        }
+
+        gl.viewport(0, 0, w, h);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+
+        gl.useProgram(program);
+        gl.uniform2f(uniforms.texSize, state.imageWidth, state.imageHeight);
+        gl.uniform1i(uniforms.inputProj, p.inputProj);
+        gl.uniform1i(uniforms.outputProj, p.outputProj);
+        gl.uniform1f(uniforms.inputHalfFov, p.inputHalfFov);
+        gl.uniform1f(uniforms.outputHalfFov, p.outputHalfFov);
+        gl.uniform2f(uniforms.circleCenterOffset, p.cx, p.cy);
+        gl.uniform1f(uniforms.radiusScale, p.radiusScale);
+        gl.uniformMatrix3fv(uniforms.rotMat, false, p.rotMat);
+        gl.uniform1i(uniforms.interp, p.interp);
+        gl.uniform4f(uniforms.bgColor, p.bgColor[0], p.bgColor[1], p.bgColor[2], p.bgColor[3]);
+        gl.uniform1f(uniforms.edgeFeather, p.edgeFeather);
+        gl.uniform1i(uniforms.showGrid, p.showGrid);
+
+        gl.drawArrays(gl.TRIANGLES, 0, 6);
+        gl.finish();
+      }
+
+      // =========================================================
+      // プレビュー描画（入力ガイド / 出力 / 比較スライダー）
+      // =========================================================
+      function drawInputPreview() {
+        const canvas = els.inputPreviewCanvas;
+        const ctx = inputPreviewCtx;
+
+        if (!state.image) {
+          canvas.width = 600;
+          canvas.height = 600;
+          ctx.clearRect(0, 0, 600, 600);
+          return;
+        }
+
+        const isEquirectIn = els.inputProjection.value === 'equirectangular';
+        const previewW = isEquirectIn ? 720 : 600;
+        const previewH = isEquirectIn ? 360 : 600;
+
+        if (canvas.width !== previewW || canvas.height !== previewH) {
+          canvas.width = previewW;
+          canvas.height = previewH;
+        }
+        ctx.clearRect(0, 0, previewW, previewH);
+
+        if (isEquirectIn) {
+          ctx.drawImage(state.image, 0, 0, previewW, previewH);
+          els.inputPreviewCanvas.classList.remove('is-draggable');
+          return;
+        }
+
+        // 魚眼入力はアスペクト比を維持して中央にフィット表示
+        els.inputPreviewCanvas.classList.add('is-draggable');
+        const imgW = state.imageWidth;
+        const imgH = state.imageHeight;
+        const fitScale = Math.min(previewW / imgW, previewH / imgH);
+        const drawW = imgW * fitScale;
+        const drawH = imgH * fitScale;
+        const offsetX = (previewW - drawW) / 2;
+        const offsetY = (previewH - drawH) / 2;
+
+        ctx.drawImage(state.image, offsetX, offsetY, drawW, drawH);
+
+        if (els.showCircleGuide.checked) {
+          const shortSide = Math.min(imgW, imgH);
+          const cxRatio = parseFloat(els.centerX.value) / 100;
+          const cyRatio = parseFloat(els.centerY.value) / 100;
+          const rScale = parseFloat(els.radiusScale.value) / 100;
+
+          const centerPxX = offsetX + drawW * 0.5 + cxRatio * shortSide * fitScale;
+          const centerPxY = offsetY + drawH * 0.5 + cyRatio * shortSide * fitScale;
+          const radiusPx = (shortSide * 0.5) * rScale * fitScale;
+
+          ctx.save();
+          // 外側をわずかに暗くマスク
+          ctx.fillStyle = 'rgba(0, 0, 0, 0.35)';
+          ctx.beginPath();
+          ctx.rect(0, 0, previewW, previewH);
+          ctx.arc(centerPxX, centerPxY, Math.max(1, radiusPx), 0, Math.PI * 2, true);
+          ctx.fill();
+
+          // 円周ガイド
+          ctx.strokeStyle = '#00e5ff';
+          ctx.lineWidth = 2;
+          ctx.setLineDash([6, 4]);
+          ctx.beginPath();
+          ctx.arc(centerPxX, centerPxY, Math.max(1, radiusPx), 0, Math.PI * 2);
+          ctx.stroke();
+
+          // 中心十字
+          ctx.setLineDash([]);
+          ctx.strokeStyle = '#ffeb3b';
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(centerPxX - 12, centerPxY);
+          ctx.lineTo(centerPxX + 12, centerPxY);
+          ctx.moveTo(centerPxX, centerPxY - 12);
+          ctx.lineTo(centerPxX, centerPxY + 12);
+          ctx.stroke();
+          ctx.restore();
+        }
+      }
+
+      function drawOutputAndCompare() {
+        if (!state.image) {
+          outputPreviewCtx.clearRect(0, 0, els.outputPreviewCanvas.width, els.outputPreviewCanvas.height);
+          compareCtx.clearRect(0, 0, els.compareCanvas.width, els.compareCanvas.height);
+          return;
+        }
+
+        const isEquirectOut = els.outputProjection.value === 'equirectangular';
+        const outW = isEquirectOut ? 720 : 600;
+        const outH = isEquirectOut ? 360 : 600;
+
+        renderWebGL(outW, outH, false);
+
+        if (els.outputPreviewCanvas.width !== outW || els.outputPreviewCanvas.height !== outH) {
+          els.outputPreviewCanvas.width = outW;
+          els.outputPreviewCanvas.height = outH;
+        }
+        outputPreviewCtx.clearRect(0, 0, outW, outH);
+        outputPreviewCtx.drawImage(glCanvas, 0, 0, outW, outH);
+
+        if (state.viewMode === 'compare') {
+          const cmpW = isEquirectOut ? 800 : 720;
+          const cmpH = isEquirectOut ? 400 : 720;
+          if (els.compareCanvas.width !== cmpW || els.compareCanvas.height !== cmpH) {
+            els.compareCanvas.width = cmpW;
+            els.compareCanvas.height = cmpH;
+          }
+
+          compareCtx.clearRect(0, 0, cmpW, cmpH);
+          const splitX = Math.round(cmpW * state.compareSplit);
+
+          // 左側：Before（入力画像をイメージサークル基準で描画）
+          compareCtx.save();
+          compareCtx.beginPath();
+          compareCtx.rect(0, 0, splitX, cmpH);
+          compareCtx.clip();
+
+          if (els.inputProjection.value === 'equirectangular') {
+            compareCtx.drawImage(state.image, 0, 0, cmpW, cmpH);
+          } else {
+            const imgW = state.imageWidth;
+            const imgH = state.imageHeight;
+            const shortSide = Math.min(imgW, imgH);
+            const cxRatio = parseFloat(els.centerX.value) / 100;
+            const cyRatio = parseFloat(els.centerY.value) / 100;
+            const rScale = parseFloat(els.radiusScale.value) / 100;
+            const diameter = shortSide * rScale;
+            const sx = imgW * 0.5 + cxRatio * shortSide - diameter * 0.5;
+            const sy = imgH * 0.5 + cyRatio * shortSide - diameter * 0.5;
+            compareCtx.drawImage(state.image, sx, sy, diameter, diameter, 0, 0, cmpW, cmpH);
+          }
+          compareCtx.restore();
+
+          // 右側：After（出力画像）
+          compareCtx.save();
+          compareCtx.beginPath();
+          compareCtx.rect(splitX, 0, cmpW - splitX, cmpH);
+          compareCtx.clip();
+          compareCtx.drawImage(glCanvas, 0, 0, cmpW, cmpH);
+          compareCtx.restore();
+
+          // 仕切り線とハンドル
+          compareCtx.save();
+          compareCtx.strokeStyle = '#ffffff';
+          compareCtx.lineWidth = 2.5;
+          compareCtx.shadowColor = 'rgba(0,0,0,0.45)';
+          compareCtx.shadowBlur = 4;
+          compareCtx.beginPath();
+          compareCtx.moveTo(splitX, 0);
+          compareCtx.lineTo(splitX, cmpH);
+          compareCtx.stroke();
+
+          compareCtx.fillStyle = '#0066cc';
+          compareCtx.beginPath();
+          compareCtx.arc(splitX, cmpH / 2, 16, 0, Math.PI * 2);
+          compareCtx.fill();
+          compareCtx.stroke();
+
+          compareCtx.fillStyle = '#ffffff';
+          compareCtx.font = 'bold 14px Inter, sans-serif';
+          compareCtx.textAlign = 'center';
+          compareCtx.textBaseline = 'middle';
+          compareCtx.fillText('◀▶', splitX, cmpH / 2);
+          compareCtx.restore();
+        }
+      }
+
+      function scheduleRender() {
+        if (state.rafScheduled) return;
+        state.rafScheduled = true;
+        requestAnimationFrame(() => {
+          state.rafScheduled = false;
+          drawInputPreview();
+          drawOutputAndCompare();
+        });
+      }
+
+      // =========================================================
+      // UI連動更新
+      // =========================================================
+      function syncUIState() {
+        const inProj = els.inputProjection.value;
+        const outProj = els.outputProjection.value;
+
+        // 入力FOV制約
+        const isInEquirect = inProj === 'equirectangular';
+        els.inputFovRow.style.display = isInEquirect ? 'none' : '';
+        els.circleSection.classList.toggle('is-disabled', isInEquirect);
+        if (inProj === 'orthographic') {
+          els.inputFov.max = '180';
+          if (parseFloat(els.inputFov.value) > 180) els.inputFov.value = '180';
+        } else {
+          els.inputFov.max = '240';
+        }
+
+        // 出力FOV制約
+        const isOutEquirect = outProj === 'equirectangular';
+        const isOutRectilinear = outProj === 'rectilinear';
+        els.outputFovRow.style.display = isOutEquirect ? 'none' : '';
+        els.featherRow.style.display = (isOutEquirect || isOutRectilinear) ? 'none' : '';
+
+        if (outProj === 'orthographic') {
+          els.outputFov.min = '30';
+          els.outputFov.max = '180';
+          if (parseFloat(els.outputFov.value) > 180) els.outputFov.value = '180';
+        } else if (isOutRectilinear) {
+          els.outputFov.min = '20';
+          els.outputFov.max = '150';
+          if (parseFloat(els.outputFov.value) > 150) els.outputFov.value = '110';
+        } else {
+          els.outputFov.min = '30';
+          els.outputFov.max = '240';
+        }
+
+        // ラベル更新
+        els.inputFovVal.textContent = `${els.inputFov.value}°`;
+        els.outputFovVal.textContent = `${els.outputFov.value}°`;
+        els.centerXVal.textContent = `${parseFloat(els.centerX.value).toFixed(1)}%`;
+        els.centerYVal.textContent = `${parseFloat(els.centerY.value).toFixed(1)}%`;
+        els.radiusScaleVal.textContent = `${parseFloat(els.radiusScale.value).toFixed(1)}%`;
+        els.rotRollVal.textContent = `${els.rotRoll.value}°`;
+        els.rotPitchVal.textContent = `${els.rotPitch.value}°`;
+        els.rotYawVal.textContent = `${els.rotYaw.value}°`;
+        els.edgeFeatherVal.textContent = `${parseFloat(els.edgeFeather.value).toFixed(1)}%`;
+        els.saveQualityVal.textContent = `${els.saveQuality.value}%`;
+
+        els.bgCustomColor.hidden = els.bgMode.value !== 'custom';
+        els.bakeGrid.disabled = !els.showGrid.checked;
+        els.qualityRow.style.display = els.saveFormat.value === 'png' ? 'none' : '';
+        els.saveButton.disabled = !state.image;
+        els.batchSaveButton.style.display = state.batchFiles.length > 1 ? '' : 'none';
+        els.batchSaveButton.textContent = `全 ${state.batchFiles.length} 枚を ZIP で一括保存`;
+
+        els.previewHint.textContent = state.viewMode === 'compare'
+          ? 'キャンバス上を左右にドラッグして比較'
+          : (isInEquirect ? '360°パノラマ入力モード' : '入力画像上をドラッグで中心移動・ホイールで半径調整');
+      }
+
+      // =========================================================
+      // イメージサークル自動検出
+      // =========================================================
+      function autoDetectCircle() {
+        if (!state.image || els.inputProjection.value === 'equirectangular') return;
+
+        const sampleMax = 256;
+        const scale = sampleMax / Math.max(state.imageWidth, state.imageHeight);
+        const w = Math.max(16, Math.round(state.imageWidth * scale));
+        const h = Math.max(16, Math.round(state.imageHeight * scale));
+
+        const tmp = document.createElement('canvas');
+        tmp.width = w;
+        tmp.height = h;
+        const tctx = tmp.getContext('2d', { willReadFrequently: true });
+        tctx.drawImage(state.image, 0, 0, w, h);
+        const data = tctx.getImageData(0, 0, w, h).data;
+
+        const lum = new Float32Array(w * h);
+        let maxLum = 0;
+        for (let i = 0; i < w * h; i++) {
+          const l = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
+          lum[i] = l;
+          if (l > maxLum) maxLum = l;
+        }
+
+        // 四隅の輝度から背景レベルを推定
+        const cornerPatch = Math.max(2, Math.floor(Math.min(w, h) * 0.04));
+        let bgSum = 0;
+        let bgCount = 0;
+        for (let y = 0; y < cornerPatch; y++) {
+          for (let x = 0; x < cornerPatch; x++) {
+            bgSum += lum[y * w + x];
+            bgSum += lum[y * w + (w - 1 - x)];
+            bgSum += lum[(h - 1 - y) * w + x];
+            bgSum += lum[(h - 1 - y) * w + (w - 1 - x)];
+            bgCount += 4;
+          }
+        }
+        const bgLevel = bgSum / bgCount;
+        const threshold = bgLevel + Math.max(14, (maxLum - bgLevel) * 0.09);
+
+        let minX = w, maxX = 0, minY = h, maxY = 0;
+        let activeCount = 0;
+
+        // 行・列ごとに一定数以上の明るい画素がある範囲を取得（孤立ノイズを除外）
+        const minRowPixels = Math.max(3, Math.floor(Math.min(w, h) * 0.03));
+        for (let y = 0; y < h; y++) {
+          let rowCount = 0;
+          let rowMinX = w, rowMaxX = 0;
+          for (let x = 0; x < w; x++) {
+            if (lum[y * w + x] > threshold) {
+              rowCount++;
+              if (x < rowMinX) rowMinX = x;
+              if (x > rowMaxX) rowMaxX = x;
+            }
+          }
+          if (rowCount >= minRowPixels) {
+            activeCount += rowCount;
+            if (y < minY) minY = y;
+            if (y > maxY) maxY = y;
+            if (rowMinX < minX) minX = rowMinX;
+            if (rowMaxX > maxX) maxX = rowMaxX;
+          }
+        }
+
+        if (activeCount < w * h * 0.05 || maxX <= minX || maxY <= minY) {
+          alert('円周の境界を自動検出できませんでした。手動で調整してください。');
+          return;
+        }
+
+        const cxPx = (minX + maxX) * 0.5;
+        const cyPx = (minY + maxY) * 0.5;
+        const diameterPx = ((maxX - minX) + (maxY - minY)) * 0.5;
+        const shortSide = Math.min(w, h);
+
+        const rScalePct = (diameterPx / shortSide) * 100;
+        const cxPct = ((cxPx - w * 0.5) / shortSide) * 100;
+        const cyPct = ((cyPx - h * 0.5) / shortSide) * 100;
+
+        if (rScalePct < 35 || rScalePct > 145) {
+          alert('円周の境界が明確でないため自動検出を中止しました。手動で調整してください。');
+          return;
+        }
+
+        els.centerX.value = Math.max(-35, Math.min(35, cxPct)).toFixed(1);
+        els.centerY.value = Math.max(-35, Math.min(35, cyPct)).toFixed(1);
+        els.radiusScale.value = Math.max(40, Math.min(150, rScalePct)).toFixed(1);
+        syncUIState();
+        scheduleRender();
+      }
+
+      // =========================================================
+      // テストパターン生成（画像なしでもすぐ体験できる）
+      // =========================================================
+      function generateTestPattern(kind) {
+        const size = 1024;
+        const c = document.createElement('canvas');
+        c.width = size;
+        c.height = size;
+        const ctx = c.getContext('2d');
+        const center = size / 2;
+        const radius = size / 2;
+
+        ctx.fillStyle = '#0b1020';
+        ctx.fillRect(0, 0, size, size);
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.arc(center, center, radius - 1, 0, Math.PI * 2);
+        ctx.clip();
+
+        if (kind === 'grid') {
+          // 投影面に平行な格子を「等立体角射影」で投影した仮想魚眼画像
+          const imgData = ctx.createImageData(size, size);
+          const d = imgData.data;
+          const sinQ = Math.sin(Math.PI / 4);
+
+          for (let y = 0; y < size; y++) {
+            const dy = (y + 0.5 - center) / radius;
+            for (let x = 0; x < size; x++) {
+              const dx = (x + 0.5 - center) / radius;
+              const r = Math.hypot(dx, dy);
+              if (r > 1) continue;
+
+              const theta = 2 * Math.asin(Math.min(1, r * sinQ));
+              const idx = (y * size + x) * 4;
+
+              // 天井平面 (z = 1) 上の座標 (X, Y) = tan(theta) * (dx/r, dy/r)
+              const t = Math.tan(Math.min(theta, 1.52));
+              const gx = r > 1e-6 ? (dx / r) * t * 2.2 : 0;
+              const gy = r > 1e-6 ? (dy / r) * t * 2.2 : 0;
+
+              const fx = Math.abs(((gx % 1) + 1.5) % 1 - 0.5);
+              const fy = Math.abs(((gy % 1) + 1.5) % 1 - 0.5);
+              const line = Math.min(fx, fy) < 0.045;
+
+              const checker = ((Math.floor(gx) + Math.floor(gy)) & 1) === 0;
+              const skyGrad = 1 - r * 0.45;
+
+              if (line) {
+                d[idx] = 25; d[idx + 1] = 45; d[idx + 2] = 75; d[idx + 3] = 255;
+              } else if (checker) {
+                d[idx] = Math.round(235 * skyGrad);
+                d[idx + 1] = Math.round(244 * skyGrad);
+                d[idx + 2] = Math.round(255 * skyGrad);
+                d[idx + 3] = 255;
+              } else {
+                d[idx] = Math.round(170 * skyGrad);
+                d[idx + 1] = Math.round(205 * skyGrad);
+                d[idx + 2] = Math.round(245 * skyGrad);
+                d[idx + 3] = 255;
+              }
+            }
+          }
+          ctx.putImageData(imgData, 0, 0);
+          els.inputProjection.value = 'equisolidangle';
+          els.outputProjection.value = 'orthographic';
+          state.fileName = 'test_parallel_grid';
+        } else {
+          // 天頂角15°刻みのカラー経緯線（等距離射影ベース）
+          const grad = ctx.createRadialGradient(center, center, 0, center, center, radius);
+          grad.addColorStop(0, '#1e3c72');
+          grad.addColorStop(0.65, '#2a5298');
+          grad.addColorStop(1, '#0f2027');
+          ctx.fillStyle = grad;
+          ctx.fillRect(0, 0, size, size);
+
+          // 方位角 30°刻み
+          for (let deg = 0; deg < 360; deg += 30) {
+            const rad = (deg * Math.PI) / 180;
+            ctx.strokeStyle = deg % 90 === 0 ? 'rgba(255, 215, 64, 0.85)' : 'rgba(255, 255, 255, 0.35)';
+            ctx.lineWidth = deg % 90 === 0 ? 3 : 1.5;
+            ctx.beginPath();
+            ctx.moveTo(center, center);
+            ctx.lineTo(center + Math.cos(rad) * radius, center + Math.sin(rad) * radius);
+            ctx.stroke();
+          }
+
+          // 天頂角 15°刻み同心円
+          for (let deg = 15; deg <= 90; deg += 15) {
+            const rPx = (deg / 90) * radius;
+            ctx.strokeStyle = deg === 45 ? '#64ffda' : 'rgba(255, 255, 255, 0.65)';
+            ctx.lineWidth = deg === 45 ? 3 : 2;
+            ctx.beginPath();
+            ctx.arc(center, center, rPx, 0, Math.PI * 2);
+            ctx.stroke();
+
+            if (deg < 90) {
+              ctx.fillStyle = '#ffffff';
+              ctx.font = 'bold 20px Inter, sans-serif';
+              ctx.fillText(`${deg}°`, center + 6, center - rPx + 22);
+            }
+          }
+
+          // 方位ラベル
+          ctx.fillStyle = '#ffd740';
+          ctx.font = 'bold 34px Inter, sans-serif';
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText('N', center, 34);
+          ctx.fillText('S', center, size - 34);
+          ctx.fillText('W', 34, center);
+          ctx.fillText('E', size - 34, center);
+
+          els.inputProjection.value = 'equidistant';
+          els.outputProjection.value = 'stereographic';
+          state.fileName = 'test_celestial_grid';
+        }
+        ctx.restore();
+
+        state.batchFiles = [];
+        els.inputFov.value = '180';
+        els.outputFov.value = '180';
+        els.centerX.value = '0';
+        els.centerY.value = '0';
+        els.radiusScale.value = '100';
+        uploadImageToTexture(c);
+        els.fileInfo.textContent = `テスト画像 (${size}×${size}px)`;
+        syncUIState();
+        scheduleRender();
+      }
+
+      // =========================================================
+      // ファイル読み込み（単体・複数・ドロップ・貼り付け）
+      // =========================================================
+      function loadImageFromFile(file) {
+        return new Promise((resolve, reject) => {
+          const url = URL.createObjectURL(file);
+          const img = new Image();
+          img.onload = () => {
+            URL.revokeObjectURL(url);
+            resolve(img);
+          };
+          img.onerror = (err) => {
+            URL.revokeObjectURL(url);
+            reject(err);
+          };
+          img.src = url;
+        });
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList).filter((f) => f.type.startsWith('image/'));
+        if (files.length === 0) {
+          alert('画像ファイルを選択してください。');
+          return;
+        }
+
+        try {
+          const firstImg = await loadImageFromFile(files[0]);
+          state.batchFiles = files;
+          state.fileName = files[0].name.replace(/\.[^/.]+$/, '') || 'image';
+          uploadImageToTexture(firstImg);
+
+          // アスペクト比がほぼ 2:1 なら自動的にエクイレクタングラー入力を提案切替
+          const ratio = state.imageWidth / Math.max(1, state.imageHeight);
+          if (Math.abs(ratio - 2.0) < 0.08 && els.inputProjection.value !== 'equirectangular') {
+            els.inputProjection.value = 'equirectangular';
+          }
+
+          els.fileInfo.textContent = files.length > 1
+            ? `${files[0].name} ほか計 ${files.length} 枚 (${state.imageWidth}×${state.imageHeight}px)`
+            : `${files[0].name} (${state.imageWidth}×${state.imageHeight}px)`;
+
+          syncUIState();
+          scheduleRender();
+        } catch (err) {
+          console.error(err);
+          alert('画像の読み込みに失敗しました。別のファイルを試してください。');
+        }
+      }
+
+      // =========================================================
+      // 書き出しサイズ計算 & Blob生成
+      // =========================================================
+      function getExportDimensions() {
+        const isEquirectOut = els.outputProjection.value === 'equirectangular';
+        const mode = els.outputSize.value;
+
+        let baseSize;
+        if (mode === 'original') {
+          if (isEquirectOut) {
+            baseSize = Math.max(state.imageWidth, state.imageHeight * 2);
+          } else {
+            baseSize = Math.min(state.imageWidth, state.imageHeight);
+          }
+        } else {
+          baseSize = parseInt(mode, 10);
+        }
+
+        let outW = isEquirectOut ? baseSize : baseSize;
+        let outH = isEquirectOut ? Math.round(baseSize / 2) : baseSize;
+
+        if (outW > MAX_GL_SIZE || outH > MAX_GL_SIZE) {
+          const s = MAX_GL_SIZE / Math.max(outW, outH);
+          outW = Math.floor(outW * s);
+          outH = Math.floor(outH * s);
+        }
+        return { outW: Math.max(16, outW), outH: Math.max(16, outH) };
+      }
+
+      function renderToBlob() {
+        return new Promise((resolve, reject) => {
+          const { outW, outH } = getExportDimensions();
+          renderWebGL(outW, outH, true);
+
+          const format = els.saveFormat.value;
+          const mime = format === 'jpeg' ? 'image/jpeg' : (format === 'webp' ? 'image/webp' : 'image/png');
+          const quality = format === 'png' ? undefined : parseInt(els.saveQuality.value, 10) / 100;
+
+          glCanvas.toBlob((blob) => {
+            if (!blob) {
+              reject(new Error('画像データの生成に失敗しました。'));
+            } else {
+              resolve(blob);
+            }
+          }, mime, quality);
+        });
+      }
+
+      function triggerDownload(blob, fileName) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = fileName;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        setTimeout(() => URL.revokeObjectURL(url), 1500);
+      }
+
+      // =========================================================
+      // 純JS 無圧縮 ZIP ビルダー（Store方式 + UTF-8 + CRC32）
+      // =========================================================
+      const CRC32_TABLE = (() => {
+        const table = new Uint32Array(256);
+        for (let i = 0; i < 256; i++) {
+          let c = i;
+          for (let k = 0; k < 8; k++) {
+            c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+          }
+          table[i] = c >>> 0;
+        }
+        return table;
+      })();
+
+      function crc32(bytes) {
+        let crc = 0xFFFFFFFF;
+        for (let i = 0; i < bytes.length; i++) {
+          crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+        }
+        return (crc ^ 0xFFFFFFFF) >>> 0;
+      }
+
+      function buildZipBlob(entries) {
+        const encoder = new TextEncoder();
+        const localParts = [];
+        const centralParts = [];
+        let offset = 0;
+
+        for (const entry of entries) {
+          const nameBytes = encoder.encode(entry.name);
+          const dataBytes = entry.data;
+          const crc = crc32(dataBytes);
+
+          // Local File Header (30 bytes + filename)
+          const lh = new ArrayBuffer(30);
+          const lhv = new DataView(lh);
+          lhv.setUint32(0, 0x04034B50, true);
+          lhv.setUint16(4, 20, true);          // version needed
+          lhv.setUint16(6, 0x0800, true);      // UTF-8 flag
+          lhv.setUint16(8, 0, true);           // store (no compression)
+          lhv.setUint16(10, 0, true);
+          lhv.setUint16(12, 0, true);
+          lhv.setUint32(14, crc, true);
+          lhv.setUint32(18, dataBytes.length, true);
+          lhv.setUint32(22, dataBytes.length, true);
+          lhv.setUint16(26, nameBytes.length, true);
+          lhv.setUint16(28, 0, true);
+
+          localParts.push(new Uint8Array(lh), nameBytes, dataBytes);
+
+          // Central Directory Header (46 bytes + filename)
+          const ch = new ArrayBuffer(46);
+          const chv = new DataView(ch);
+          chv.setUint32(0, 0x02014B50, true);
+          chv.setUint16(4, 20, true);
+          chv.setUint16(6, 20, true);
+          chv.setUint16(8, 0x0800, true);
+          chv.setUint16(10, 0, true);
+          chv.setUint16(12, 0, true);
+          chv.setUint16(14, 0, true);
+          chv.setUint32(16, crc, true);
+          chv.setUint32(20, dataBytes.length, true);
+          chv.setUint32(24, dataBytes.length, true);
+          chv.setUint16(28, nameBytes.length, true);
+          chv.setUint16(30, 0, true);
+          chv.setUint16(32, 0, true);
+          chv.setUint16(34, 0, true);
+          chv.setUint16(36, 0, true);
+          chv.setUint32(38, 0, true);
+          chv.setUint32(42, offset, true);
+
+          centralParts.push(new Uint8Array(ch), nameBytes);
+          offset += 30 + nameBytes.length + dataBytes.length;
+        }
+
+        let centralSize = 0;
+        for (const p of centralParts) centralSize += p.length;
+
+        // End of Central Directory Record (22 bytes)
+        const eocd = new ArrayBuffer(22);
+        const ev = new DataView(eocd);
+        ev.setUint32(0, 0x06054B50, true);
+        ev.setUint16(4, 0, true);
+        ev.setUint16(6, 0, true);
+        ev.setUint16(8, entries.length, true);
+        ev.setUint16(10, entries.length, true);
+        ev.setUint32(12, centralSize, true);
+        ev.setUint32(16, offset, true);
+        ev.setUint16(20, 0, true);
+
+        return new Blob([...localParts, ...centralParts, new Uint8Array(eocd)], { type: 'application/zip' });
+      }
+
+      // =========================================================
+      // イベントリスナー登録
+      // =========================================================
+      els.imageUpload.addEventListener('change', (e) => {
+        if (e.target.files && e.target.files.length > 0) {
+          handleFiles(e.target.files);
+        }
+      });
+
+      // ドラッグ＆ドロップ
+      ['dragenter', 'dragover'].forEach((evName) => {
+        els.dropzone.addEventListener(evName, (e) => {
+          e.preventDefault();
+          els.dropzone.classList.add('is-dragover');
+        });
+      });
+      ['dragleave', 'drop'].forEach((evName) => {
+        els.dropzone.addEventListener(evName, (e) => {
+          e.preventDefault();
+          els.dropzone.classList.remove('is-dragover');
+        });
+      });
+      els.dropzone.addEventListener('drop', (e) => {
+        if (e.dataTransfer && e.dataTransfer.files.length > 0) {
+          handleFiles(e.dataTransfer.files);
+        }
+      });
+
+      // クリップボード貼り付け (Ctrl+V)
+      window.addEventListener('paste', (e) => {
+        const items = e.clipboardData && e.clipboardData.items;
+        if (!items) return;
+        const imageFiles = [];
+        for (const item of items) {
+          if (item.type.startsWith('image/')) {
+            const f = item.getAsFile();
+            if (f) imageFiles.push(f);
+          }
+        }
+        if (imageFiles.length > 0) {
+          handleFiles(imageFiles);
+        }
+      });
+
+      // テストパターン
+      els.patternGridBtn.addEventListener('click', () => generateTestPattern('grid'));
+      els.patternDomeBtn.addEventListener('click', () => generateTestPattern('dome'));
+
+      // 表示モード切替
+      function setViewMode(mode) {
+        state.viewMode = mode;
+        const isSide = mode === 'side';
+        els.modeSideBySide.classList.toggle('is-active', isSide);
+        els.modeCompare.classList.toggle('is-active', !isSide);
+        els.modeSideBySide.setAttribute('aria-selected', String(isSide));
+        els.modeCompare.setAttribute('aria-selected', String(!isSide));
+        els.sideBySideView.classList.toggle('is-hidden', !isSide);
+        els.compareView.classList.toggle('is-hidden', isSide);
+        syncUIState();
+        scheduleRender();
+      }
+      els.modeSideBySide.addEventListener('click', () => setViewMode('side'));
+      els.modeCompare.addEventListener('click', () => setViewMode('compare'));
+
+      // 比較スライダーのドラッグ操作
+      function updateCompareFromPointer(e) {
+        const rect = els.compareFrame.getBoundingClientRect();
+        const ratio = (e.clientX - rect.left) / Math.max(1, rect.width);
+        state.compareSplit = Math.max(0.02, Math.min(0.98, ratio));
+        scheduleRender();
+      }
+      els.compareFrame.addEventListener('pointerdown', (e) => {
+        state.isDraggingCompare = true;
+        els.compareFrame.setPointerCapture(e.pointerId);
+        updateCompareFromPointer(e);
+      });
+      els.compareFrame.addEventListener('pointermove', (e) => {
+        if (!state.isDraggingCompare) return;
+        updateCompareFromPointer(e);
+      });
+      els.compareFrame.addEventListener('pointerup', () => { state.isDraggingCompare = false; });
+      els.compareFrame.addEventListener('pointercancel', () => { state.isDraggingCompare = false; });
+
+      // 入力プレビュー上での円ドラッグ＆ホイール拡縮
+      els.inputPreviewCanvas.addEventListener('pointerdown', (e) => {
+        if (!state.image || els.inputProjection.value === 'equirectangular') return;
+        state.isDraggingCircle = true;
+        state.dragStartClientX = e.clientX;
+        state.dragStartClientY = e.clientY;
+        state.dragStartCenterX = parseFloat(els.centerX.value);
+        state.dragStartCenterY = parseFloat(els.centerY.value);
+        els.inputPreviewCanvas.classList.add('is-dragging');
+        els.inputPreviewCanvas.setPointerCapture(e.pointerId);
+      });
+      els.inputPreviewCanvas.addEventListener('pointermove', (e) => {
+        if (!state.isDraggingCircle) return;
+        const rect = els.inputPreviewCanvas.getBoundingClientRect();
+        const shortRatio = Math.min(state.imageWidth, state.imageHeight) / Math.max(state.imageWidth, state.imageHeight);
+        const scalePx = Math.min(rect.width, rect.height) * shortRatio;
+        const dxPct = ((e.clientX - state.dragStartClientX) / Math.max(1, scalePx)) * 100;
+        const dyPct = ((e.clientY - state.dragStartClientY) / Math.max(1, scalePx)) * 100;
+
+        els.centerX.value = Math.max(-35, Math.min(35, state.dragStartCenterX + dxPct)).toFixed(1);
+        els.centerY.value = Math.max(-35, Math.min(35, state.dragStartCenterY + dyPct)).toFixed(1);
+        syncUIState();
+        scheduleRender();
+      });
+      const stopCircleDrag = () => {
+        state.isDraggingCircle = false;
+        els.inputPreviewCanvas.classList.remove('is-dragging');
+      };
+      els.inputPreviewCanvas.addEventListener('pointerup', stopCircleDrag);
+      els.inputPreviewCanvas.addEventListener('pointercancel', stopCircleDrag);
+
+      els.inputPreviewCanvas.addEventListener('wheel', (e) => {
+        if (!state.image || els.inputProjection.value === 'equirectangular') return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 1.5 : -1.5;
+        const next = Math.max(40, Math.min(150, parseFloat(els.radiusScale.value) + delta));
+        els.radiusScale.value = next.toFixed(1);
+        syncUIState();
+        scheduleRender();
+      }, { passive: false });
+
+      els.inputPreviewCanvas.addEventListener('dblclick', () => {
+        els.centerX.value = '0';
+        els.centerY.value = '0';
+        els.radiusScale.value = '100';
+        syncUIState();
+        scheduleRender();
+      });
+
+      // 入出力方式の入れ替え
+      els.swapProjBtn.addEventListener('click', () => {
+        const curIn = els.inputProjection.value;
+        const curOut = els.outputProjection.value;
+        if (curOut === 'rectilinear') {
+          alert('中心射影（Rectilinear）は出力専用のため、入力と入れ替えることはできません。');
+          return;
+        }
+        els.inputProjection.value = curOut;
+        els.outputProjection.value = curIn;
+        const tmpFov = els.inputFov.value;
+        els.inputFov.value = els.outputFov.value;
+        els.outputFov.value = tmpFov;
+        syncUIState();
+        scheduleRender();
+      });
+
+      // リセット・自動検出ボタン
+      els.autoDetectCircleBtn.addEventListener('click', autoDetectCircle);
+      els.resetCircleBtn.addEventListener('click', () => {
+        els.centerX.value = '0';
+        els.centerY.value = '0';
+        els.radiusScale.value = '100';
+        syncUIState();
+        scheduleRender();
+      });
+      els.resetRotationBtn.addEventListener('click', () => {
+        els.rotRoll.value = '0';
+        els.rotPitch.value = '0';
+        els.rotYaw.value = '0';
+        syncUIState();
+        scheduleRender();
+      });
+
+      // 全コントロールのリアルタイム連動
+      const realtimeControls = [
+        els.inputProjection, els.outputProjection,
+        els.inputFov, els.outputFov,
+        els.centerX, els.centerY, els.radiusScale, els.showCircleGuide,
+        els.rotRoll, els.rotPitch, els.rotYaw,
+        els.interpolation, els.outputSize,
+        els.bgMode, els.bgCustomColor, els.edgeFeather,
+        els.showGrid, els.bakeGrid,
+        els.saveFormat, els.saveQuality
+      ];
+      realtimeControls.forEach((ctrl) => {
+        ctrl.addEventListener('input', () => {
+          syncUIState();
+          scheduleRender();
+        });
+        ctrl.addEventListener('change', () => {
+          syncUIState();
+          scheduleRender();
+        });
+      });
+
+      // 単体保存
+      els.saveButton.addEventListener('click', async () => {
+        if (!state.image) return;
+        els.saveButton.disabled = true;
+        const originalLabel = els.saveButton.textContent;
+        els.saveButton.textContent = '書き出し中...';
+
+        try {
+          const blob = await renderToBlob();
+          const format = els.saveFormat.value;
+          const ext = format === 'jpeg' ? 'jpg' : format;
+          const fileName = `${state.fileName}_${els.outputProjection.value}.${ext}`;
+          triggerDownload(blob, fileName);
+        } catch (err) {
+          console.error(err);
+          alert('画像の保存に失敗しました。出力解像度を下げてお試しください。');
+        } finally {
+          els.saveButton.textContent = originalLabel;
+          els.saveButton.disabled = !state.image;
+          scheduleRender();
+        }
+      });
+
+      // 複数画像の一括変換 & ZIP保存
+      els.batchSaveButton.addEventListener('click', async () => {
+        if (state.batchFiles.length < 2) return;
+
+        const files = [...state.batchFiles];
+        const format = els.saveFormat.value;
+        const ext = format === 'jpeg' ? 'jpg' : format;
+        const projSuffix = els.outputProjection.value;
+
+        els.saveButton.disabled = true;
+        els.batchSaveButton.disabled = true;
+        els.progressBox.classList.add('is-visible');
+
+        const zipEntries = [];
+        const usedNames = new Set();
+
+        try {
+          for (let i = 0; i < files.length; i++) {
+            const file = files[i];
+            const pct = Math.round((i / files.length) * 100);
+            els.progressBarFill.style.width = `${pct}%`;
+            els.progressLabel.textContent = `変換中 (${i + 1} / ${files.length}): ${file.name}`;
+
+            const img = await loadImageFromFile(file);
+            uploadImageToTexture(img);
+            const blob = await renderToBlob();
+            const bytes = new Uint8Array(await blob.arrayBuffer());
+
+            const base = file.name.replace(/\.[^/.]+$/, '') || `image_${i + 1}`;
+            let outName = `${base}_${projSuffix}.${ext}`;
+            let dup = 2;
+            while (usedNames.has(outName)) {
+              outName = `${base}_${projSuffix}_${dup++}.${ext}`;
+            }
+            usedNames.add(outName);
+            zipEntries.push({ name: outName, data: bytes });
+
+            // UI描画を更新する小休止
+            await new Promise((r) => setTimeout(r, 0));
+          }
+
+          els.progressBarFill.style.width = '100%';
+          els.progressLabel.textContent = 'ZIPファイルを生成中...';
+          const zipBlob = buildZipBlob(zipEntries);
+          triggerDownload(zipBlob, `fisheye_batch_${projSuffix}.zip`);
+
+          // 1枚目のプレビューへ戻す
+          const firstImg = await loadImageFromFile(files[0]);
+          uploadImageToTexture(firstImg);
+          scheduleRender();
+        } catch (err) {
+          console.error(err);
+          alert('一括変換中にエラーが発生しました。');
+        } finally {
+          els.saveButton.disabled = !state.image;
+          els.batchSaveButton.disabled = false;
+          setTimeout(() => {
+            els.progressBox.classList.remove('is-visible');
+            els.progressBarFill.style.width = '0%';
+            els.progressLabel.textContent = '';
+          }, 1200);
+        }
+      });
+
+      // 初期化
+      syncUIState();
+    })();
+  </script>
+</body>
+</html>
